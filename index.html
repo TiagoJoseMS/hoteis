@@ -917,7 +917,7 @@ function gTitle(g){const r=g.rs[0];return g.rs.length>1&&g.p==='cidade'?`${g.rs.
 function gSub(g){const r=g.rs[0];const cats=[...new Set(g.rs.map(x=>x.cat.replace(/\s*\(cat\..*\)/,'')).filter(Boolean))].join(' · ');return `${r.c} - ${r.uf}${cats?' · '+cats:''}`}
 function itemHTML(g){const d=dist(g);return `<div class="item" data-k="${esc(g.k)}"><div class="dot ${g.f[0]}" ${mix(g.f)}>${g.f.map(x=>FL[x]).join('')}</div><div class="it"><b>${esc(gTitle(g))}</b><span>${esc(gSub(g))}</span></div><div class="km">${fkm(d)}</div></div>`}
 function render(){if(st.sel){const t=$('#body').scrollTop;renderDet();$('#body').scrollTop=t;return}const b=$('#body');
-if(st.tab==='near'){if(!st.me){b.innerHTML=`<div class="msg">Ative a localização para ver os hotéis mais próximos.<br><button class="btn pri" id="bG2">Usar minha localização</button></div>`;$('#bG2').onclick=locate;return}
+if(st.tab==='near'){if(!st.me){b.innerHTML=`<div class="msg">${st.locErr?`<b>${esc(st.locErr)}</b><br><br>`:''}Para ver os hotéis mais próximos:<br>1. Ligue o GPS (Localização) do celular.<br>2. Permita a localização para este site no navegador.<br><span class="small">No Edge: ☰ → Configurações → Privacidade e segurança → Permissões do site → Localização.</span><br><button class="btn pri" id="bG2">Usar minha localização</button></div>`;$('#bG2').onclick=locate;return}
 const gs=groups.map(g=>[dist(g),g]).sort((a,b)=>a[0]-b[0]).slice(0,40).map(x=>x[1]);b.innerHTML=gs.length?gs.map(itemHTML).join(''):'<div class="msg">Nenhum hotel com os filtros atuais.</div>'}
 else{const gs=[...groups].sort((a,b)=>(a.rs[0].uf+a.rs[0].c).localeCompare(b.rs[0].uf+b.rs[0].c,'pt'));b.innerHTML=gs.length?gs.map(itemHTML).join(''):'<div class="msg">Nenhum hotel com os filtros atuais.</div>'}
 b.querySelectorAll('.item').forEach(e=>e.onclick=()=>{const g=groups.find(x=>x.k===e.dataset.k);if(g){openG(g);focus(g.lat,g.lng,Math.max(map.getZoom(),14))}})}
@@ -927,13 +927,14 @@ function focus(lat,lng,z){const H=window.innerHeight,top=70,vis=H-sh();const pt=
 // detalhe
 function q(r){return `${r.e?r.e+', ':''}${r.c} - ${r.uf}`}
 const ANDROID=/Android/i.test(navigator.userAgent);
-function gmaps(r){const d=r.p!=='cidade'?`${r.lat},${r.lng}`:q(r),o=st.me?`${st.me[0]},${st.me[1]}`:'';
+function dest(r){return r.p==='ajustado'||!r.e?`${r.lat},${r.lng}`:q(r)}
+function gmaps(r){const d=dest(r),o=st.me?`${st.me[0]},${st.me[1]}`:'';
 const web=`https://www.google.com/maps/dir/?api=1${o?`&origin=${o}`:''}&destination=${encodeURIComponent(d)}&travelmode=driving`;
 if(!ANDROID)return web;
 return `intent://maps.google.com/maps?${o?`saddr=${o}&`:''}daddr=${encodeURIComponent(d)}&directionsmode=driving#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=${encodeURIComponent(web)};end`}
-function waze(r){return r.p!=='cidade'?`https://waze.com/ul?ll=${r.lat},${r.lng}&navigate=yes`:`https://waze.com/ul?q=${encodeURIComponent(q(r))}&navigate=yes`}
+function waze(r){return r.p==='ajustado'||!r.e?`https://waze.com/ul?ll=${r.lat},${r.lng}&navigate=yes`:`https://waze.com/ul?q=${encodeURIComponent(q(r))}&navigate=yes`}
 const IC={tel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/></svg>',nav:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8z"/></svg>'};
-function htHTML(r){const pr=r.p==='cidade'?'Ponto no centro da cidade (posição exata não disponível). As rotas externas usam o endereço.':r.p==='ajustado'?'Posição ajustada por você.':'Ponto aproximado no local da OM.';
+function htHTML(r){const pr=(r.p==='cidade'?'Ponto no centro da cidade (posição exata não disponível).':r.p==='ajustado'?'Posição ajustada por você; as rotas usam este ponto.':'Ponto aproximado no local da OM.')+(r.p!=='ajustado'?' Google Maps e Waze usam o endereço. Se não aparecer rota de carro, o destino caiu dentro da área militar: use "Ajustar posição" e marque o portão de entrada.':'');
 return `<div class="ht"><span class="cat">${esc(r.cat||'Categoria não informada')}</span>
 ${r.n&&r.om?`<div class="row"><b>${esc(r.n)}</b> <small>· ${esc(r.om)}</small></div>`:`<div class="row"><b>${esc(title(r))}</b></div>`}
 <div class="row">${esc(r.e||'Endereço não informado')}${r.cep?` <small>· CEP ${esc(r.cep)}</small>`:''}</div>
@@ -954,7 +955,7 @@ $('#body').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>adjust(DATA[+b.
 
 // rota no app (OSRM, requer internet)
 let rl=null;
-async function route(r){if(!st.me){toast('Ative a localização primeiro');locate();return}if(!navigator.onLine){toast('Rota no app precisa de internet. Use Google Maps ou Waze.');return}
+async function route(r){if(!st.me){toast('Ligue o GPS do celular e permita a localização no navegador');locate();return}if(!navigator.onLine){toast('Rota no app precisa de internet. Use Google Maps ou Waze.');return}
 toast('Calculando rota…',0);try{const u=`https://router.project-osrm.org/route/v1/driving/${st.me[1]},${st.me[0]};${r.lng},${r.lat}?overview=full&geometries=geojson`;const j=await (await fetch(u)).json();if(!j.routes||!j.routes.length)throw 0;const ro=j.routes[0];
 if(rl)map.removeLayer(rl);rl=L.geoJSON(ro.geometry,{style:{color:'#1a73e8',weight:5,opacity:.85}}).addTo(map);map.fitBounds(rl.getBounds(),{padding:[40,40]});setSheet('min');
 const h=Math.floor(ro.duration/3600),m=Math.round(ro.duration%3600/60);$('#route').innerHTML=`<b>${fkm(ro.distance/1000)} · ${h?h+' h ':''}${m} min</b><span class="small">${esc(title(r))}${r.p==='cidade'?' (centro da cidade)':''}</span><div class="acts" style="margin:6px 0 0"><button class="btn" id="rX">Limpar</button></div>`;$('#route').style.display='block';$('#rX').onclick=()=>{map.removeLayer(rl);rl=null;$('#route').style.display='none'};toast('Rota pronta',1200)}
@@ -969,11 +970,11 @@ $('#adjOk').onclick=()=>{const p=am.getLatLng();const same=DATA.filter(x=>x.lat=
 // localização
 let meM=null,wid=null;
 function locate(){if(!('geolocation' in navigator)){toast('Este navegador não oferece localização');return}
-if(!window.isSecureContext){toast('O GPS exige abrir o app por um endereço https (ex.: GitHub Pages).',5000)}
+if(!window.isSecureContext){st.locErr='Aberto como arquivo, o navegador bloqueia o GPS. Abra pelo endereço do GitHub Pages.';toast(st.locErr,5000);render();return}
 toast('Obtendo localização…',0);let first=true;if(wid!=null)navigator.geolocation.clearWatch(wid);
-wid=navigator.geolocation.watchPosition(p=>{st.me=[p.coords.latitude,p.coords.longitude];LS.set('ht_me',st.me);if(!meM)meM=L.marker(st.me,{icon:L.divIcon({className:'',iconSize:[18,18],iconAnchor:[9,9],html:'<div class="me"></div>'}),zIndexOffset:1000}).addTo(map);else meM.setLatLng(st.me);
+wid=navigator.geolocation.watchPosition(p=>{st.locErr='';st.me=[p.coords.latitude,p.coords.longitude];LS.set('ht_me',st.me);if(!meM)meM=L.marker(st.me,{icon:L.divIcon({className:'',iconSize:[18,18],iconAnchor:[9,9],html:'<div class="me"></div>'}),zIndexOffset:1000}).addTo(map);else meM.setLatLng(st.me);
 $('#bG').classList.add('on');if(first){first=false;toast('Localização ativa',1200);st.tab='near';tabs();if(!st.sel)setSheet('');setTimeout(()=>focus(st.me[0],st.me[1],Math.max(map.getZoom(),11)),240)}render()},
-e=>{toast(e.code===1?'Permissão de localização negada. Libere nas configurações do navegador.':'Não foi possível obter a localização.',4500);if(!st.me){const l=LS.get('ht_me',null);if(l){st.me=l;toast('Usando a última localização conhecida',3000);render()}}},{enableHighAccuracy:true,maximumAge:30000,timeout:20000})}
+e=>{st.locErr=e.code===1?'Permissão de localização negada para este site.':'Não foi possível obter a posição. Verifique se o GPS do celular está ligado.';toast(st.locErr+(e.code===1?' Libere nas permissões do navegador.':''),4500);render();if(!st.me){const l=LS.get('ht_me',null);if(l){st.me=l;toast('Usando a última localização conhecida',3000);render()}}},{enableHighAccuracy:true,maximumAge:30000,timeout:20000})}
 $('#bG').onclick=()=>{if(st.me&&meM)map.setView(st.me,Math.max(map.getZoom(),12));locate()};
 
 // mapa offline da área visível
